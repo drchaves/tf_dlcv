@@ -1,0 +1,52 @@
+# Course prompt / local scratch notes
+roteiro.md
+
+# Datasets, heavy model weights, checkpoints, and raw per-image outputs
+datasets/
+checkpoints/
+outputs/
+pretrained/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.zip
+*.tar
+*.tar.gz
+
+# Runtime logs and background PIDs
+logs/
+*.log
+*.pid
+
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# LaTeX build intermediates (keep .tex and final compiled .pdf)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*~

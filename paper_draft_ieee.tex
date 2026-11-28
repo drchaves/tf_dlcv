@@ -1,0 +1,262 @@
+\IfFileExists{IEEEtran.cls}{%
+  \documentclass[conference]{IEEEtran}
+  \IEEEoverridecommandlockouts
+}{%
+  \documentclass[10pt,twocolumn]{article}
+  \usepackage[a4paper,top=1.8cm,bottom=2.1cm,left=1.5cm,right=1.5cm,columnsep=0.55cm]{geometry}
+  \date{}
+}
+\ifdefined\IEEEauthorblockN\else
+  \newcommand{\IEEEauthorblockN}[1]{\textbf{#1}\\[0.2em]}
+  \newcommand{\IEEEauthorblockA}[1]{\parbox{0.92\textwidth}{\centering\small #1}}
+  \newenvironment{IEEEkeywords}{\vspace{0.35em}\noindent\textbf{\textit{Palavras-chave---}}\small}{\par\vspace{0.5em}}
+\fi
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\IfFileExists{portuges.ldf}{%
+  \usepackage[brazil]{babel}
+}{%
+  \AtBeginDocument{%
+    \providecommand{\abstractname}{Resumo}%
+    \renewcommand{\abstractname}{Resumo}%
+    \renewcommand{\refname}{Referências}%
+    \renewcommand{\tablename}{Tabela}%
+    \renewcommand{\figurename}{Figura}%
+  }%
+}
+\IfFileExists{cite.sty}{\usepackage{cite}}{}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\IfFileExists{booktabs.sty}{%
+  \usepackage{booktabs}
+}{%
+  \newcommand{\toprule}{\hline\hline}
+  \newcommand{\midrule}{\hline}
+  \newcommand{\bottomrule}{\hline\hline}
+}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% Prevent long inline identifiers or equations from overflowing column margins
+\setlength{\emergencystretch}{1.5em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\dbltopfraction}{0.9}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{2}
+\setcounter{totalnumber}{4}
+
+\begin{document}
+
+\title{Avaliação de Funções de Perda Estruturais, Direcionais e Perceptuais na Remoção de Chuva em Imagem Única com a Rede MSLKAD}
+
+\author{
+\IEEEauthorblockN{Diego --- Trabalho Final de Aprendizado Profundo para Visão Computacional}
+\IEEEauthorblockA{Tópico IEEE ICIP 2026: \textit{Image and Video Filtering, Processing, Restoration, and Enhancement} \\
+Referência Base (ICIP 2026): \textit{Multi-Scale Large Kernel Attention for Single-Image Deraining} (MSLKAD)~\cite{zeng2026mslkad}}
+}
+
+\maketitle
+
+\begin{abstract}
+A remoção de chuva em imagem única (\textit{Single-Image Deraining}) requer separar estrias de precipitação de bordas e texturas próprias da cena. A arquitetura \textit{Multi-Scale Large Kernel Attention for Single-Image Deraining} (MSLKAD), publicada no IEEE ICIP 2026, utiliza atenção convolucional multi-escala treinada com uma combinação fixa de perda $\ell_1$, erro quadrático médio em camadas da VGG19 e resíduo Laplaciano isotrópico. Neste trabalho, avaliamos modificações na função de perda do MSLKAD mantendo sua arquitetura de inferência inalterada. Investigamos quatro variantes sobre a perda base: gradientes direcionais de Sobel (\texttt{loss\_edge}), similaridade estrutural multi-escala (\texttt{loss\_ssim}), distância perceptual aprendida (\texttt{loss\_lpips}) e combinação híbrida (\texttt{loss\_hybrid}), testando os pesos $\lambda \in \{0{,}05;\, 0{,}10\}$ em GPU NVIDIA RTX 3090 nos conjuntos \texttt{Rain100H} e \texttt{Rain100L}. No regime de chuva densa (\texttt{Rain100H}), \texttt{loss\_lpips} ($\lambda{=}0{,}10$) aumentou o PSNR(Y) de $18{,}70\text{ dB}$ para $19{,}04\text{ dB}$, enquanto \texttt{loss\_edge} ($\lambda{=}0{,}05$) obteve os melhores valores de SSIM(Y) ($0{,}6084$) e LPIPS ($0{,}4660$). No regime de chuva leve (\texttt{Rain100L}), \texttt{loss\_hybrid} ($\lambda{=}0{,}10$) superou o baseline nas três métricas ($27{,}32\text{ dB}$ vs. $27{,}10\text{ dB}$ em PSNR), sem alterar a latência de inferência ($\approx 292\text{ ms}$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Remoção de chuva, IEEE ICIP 2026, MSLKAD, função de perda, MS-SSIM, LPIPS, operador de Sobel.
+\end{IEEEkeywords}
+
+\section{Introdução}
+Imagens externas capturadas sob chuva apresentam perda de contraste e oclusão por rastros alongados (\textit{rain streaks}), prejudicando tanto a visualização quanto tarefas subsequentes como detecção de objetos e segmentação~\cite{yang2017deep,zamir2022restormer}. Na formulação de imagem única (\textit{Single-Image Deraining} --- SID), não há informação temporal entre quadros, de modo que o estimador precisa distinguir estrias de chuva e estruturas finas da cena apenas por contexto espacial.
+
+No IEEE ICIP 2026, Zeng \textit{et al.}~\cite{zeng2026mslkad} propuseram o modelo \textbf{MSLKAD}, que substitui mecanismos de autoatenção de custo quadrático~\cite{chen2023drsformer} por convoluções \textit{depthwise} dilatadas em múltiplas escalas combinadas a portas locais. O treinamento padrão do MSLKAD minimiza uma soma ponderada de erro $\ell_1$, distância MSE em ativações da VGG19 e penalidade de Charbonnier sobre uma pirâmide Laplaciana. Três aspectos técnicos motivam a análise dessa função objetivo~\cite{blau2018perception}: (i) o filtro Laplaciano é isotrópico de segunda ordem, enquanto rastros de chuva possuem orientação espacial bem definida que pode ser capturada por derivadas direcionais de primeira ordem; (ii) a perda original não inclui explicitamente termos baseados em correlação estrutural multi-escala (MS-SSIM); e (iii) métricas perceptuais calibradas como LPIPS~\cite{zhang2018unreasonable} ponderam ativações profundas de modo distinto do MSE direto na VGG19.
+
+Este trabalho avalia o efeito dessas escolhas na função de perda mantendo a rede MSLKAD ($9{,}30\text{ M}$ parâmetros) fixa em inferência. As contribuições são:
+\begin{enumerate}
+    \item Implementação modular e integração direta ao código aberto do MSLKAD das variantes \texttt{loss\_edge} (Sobel), \texttt{loss\_ssim} (MS-SSIM adaptada a recortes $128\times 128$), \texttt{loss\_lpips} e \texttt{loss\_hybrid};
+    \item Avaliação controlada de sensibilidade para $\lambda \in \{0{,}05;\, 0{,}10\}$ em dois regimes de precipitação (\texttt{Rain100H} e \texttt{Rain100L}), seguindo o protocolo oficial no canal Y (ITU-R BT.601) e medindo latência sincronizada em CUDA e uso de VRAM;
+    \item Análise comparativa mostrando que a eficácia da combinação de perdas depende da densidade da chuva: perdas isoladas são preferíveis sob chuva intensa, enquanto a combinação híbrida beneficia o regime de chuva leve.
+\end{enumerate}
+
+\section{Formulação do Problema e Trabalhos Relacionados}
+
+\subsection{Modelo de Degradação}
+Dada uma imagem limpa $Y \in [0, 1]^{3 \times H \times W}$, a imagem observada sob chuva $X \in [0, 1]^{3 \times H \times W}$ é descrita pelo modelo aditivo com véu atmosférico~\cite{yang2017deep}:
+\begin{equation}
+    X = (1 - \alpha)\!\left(Y + \sum_{s=1}^{S} R_s\right) + \alpha A,
+    \label{eq:rain_model}
+\end{equation}
+onde $R_s$ indica a $s$-ésima camada de estrias, $A$ é a luz atmosférica global e $\alpha \in [0, 1]$ controla a atenuação de contraste. Busca-se aprender $f_\theta$ tal que $\hat{Y} = f_\theta(X)$ aproxime $Y$ segundo uma função de perda $\mathcal{L}(\hat{Y}, Y)$.
+
+\subsection{Trabalhos Relacionados e Baseline MSLKAD}
+Métodos de restauração evoluíram de CNNs residuais aplicadas à camada de detalhes~\cite{fu2017removing} e redes recorrentes multi-estágio~\cite{li2018recurrent,zamir2021multi} para arquiteturas baseadas em \textit{Transformers}, como Restormer~\cite{zamir2022restormer} e DRSformer~\cite{chen2023drsformer}. Baseando-se em blocos de atenção de kernel grande (VAN)~\cite{guo2023visual}, o \textbf{MSLKAD}~\cite{zeng2026mslkad} opera em resolução constante ($C = 180$ canais) com $G = 4$ grupos (\textit{Multi-Feature Attention Blocks}), cada um contendo $B = 9$ blocos formados por:
+\begin{itemize}
+    \item \textbf{MLA:} divide os canais em três ramos paralelos de convoluções \textit{depthwise} e dilatadas com kernels $(3, 5, d{=}2)$, $(5, 7, d{=}3)$ e $(7, 9, d{=}4)$;
+    \item \textbf{GKG:} aplica expansão linear seguida de porta multiplicativa com convolução \textit{depthwise} $7\times 7$;
+    \item \textbf{EKA:} módulo de atenção dilatada $(7, 9, d{=}3)$ ao final de cada grupo, com conexões residuais a cada dois grupos.
+\end{itemize}
+
+No repositório oficial do MSLKAD, a perda base $\mathcal{L}_{\text{base}}(\hat{Y}, Y)$ é definida por:
+\begin{equation}
+    \mathcal{L}_{\text{base}} = \mathcal{L}_{1} + 0{,}7\,\mathcal{L}_{\text{VGG}} + 0{,}15\,\mathcal{L}_{\text{Lap}},
+    \label{eq:mslkad_base}
+\end{equation}
+em que $\mathcal{L}_{1} = \|\hat{Y} - Y\|_1$, $\mathcal{L}_{\text{VGG}}$ é o MSE médio nos mapas \texttt{conv1\_1}, \texttt{relu1\_2}, \texttt{relu2\_1}, \texttt{relu2\_2} e \texttt{relu3\_1} da VGG19, e $\mathcal{L}_{\text{Lap}} = \phi_{\varepsilon}(\Delta_G \hat{Y} - \Delta_G Y)$ aplica a penalidade de Charbonnier $\phi_{\varepsilon}(u) = \sqrt{u^2 + \varepsilon^2}$ ($\varepsilon = 10^{-3}$) ao resíduo passa-altas de um filtro Gaussiano $5\times 5$.
+
+\section{Solução Proposta}
+
+Mantemos a arquitetura $f_\theta$ inalterada e estendemos a função objetivo durante o treinamento para avaliar termos explícitos de gradiente direcional, estrutura multi-escala e distância perceptual calibrada.
+
+\subsection{Termos Adicionais de Perda}
+
+\textbf{1) Gradientes Direcionais (\texttt{loss\_edge}):} Aplicamos filtros de Sobel $3\times 3$ por canal (com preenchimento \texttt{replicate} nas bordas) normalizados por $1/4$ para manter a mesma escala das diferenças em $[0, 1]$:
+{\small
+\begin{equation}
+\setlength{\arraycolsep}{2.8pt}
+K_x = \frac{1}{4}\!\begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix}, \;\;
+K_y = \frac{1}{4}\!\begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}.
+\label{eq:sobel_kernels}
+\end{equation}
+}
+Definindo $\nabla_x I = K_x * I$ e $\nabla_y I = K_y * I$, o termo direcional é dado por:
+\begin{equation}
+    \mathcal{L}_{\text{Sobel}} = \|\nabla_x \hat{Y} - \nabla_x Y\|_1 + \|\nabla_y \hat{Y} - \nabla_y Y\|_1.
+    \label{eq:loss_sobel}
+\end{equation}
+
+\textbf{2) Estrutura Multi-Escala (\texttt{loss\_ssim}):} Seja $\tilde{Y} = \mathrm{clamp}(\hat{Y}, 0, 1)$. Empregamos o complemento do MS-SSIM~\cite{wang2003multiscale,zhao2017loss} em $M = 5$ escalas:
+\begin{equation}
+\begin{aligned}
+    \mathcal{L}_{\text{MS-SSIM}} = 1 - \left[l_M(\tilde{Y}, Y)\right]^{\alpha_M} \prod_{j=1}^{M} \big[&c_j(\tilde{Y}, Y) \\[-0.3em]
+    &\cdot s_j(\tilde{Y}, Y)\big]^{\beta_j},
+\end{aligned}
+\label{eq:loss_msssim}
+\end{equation}
+com pesos padrão $\beta = (0{,}0448;\allowbreak\; 0{,}2856;\allowbreak\; 0{,}3001;\allowbreak\; 0{,}2363;\allowbreak\; 0{,}1333)$. Como os recortes de treino do MSLKAD medem $128\times 128$ pixels, uma janela Gaussiana $w = 11$ violaria o tamanho mínimo na 5ª escala ($(11-1)\cdot 2^4 = 160 > 128$). Ajustamos automaticamente a janela para $w = 7$ quando $\min(H, W) \le 160$, preservando as cinco escalas ($6 \cdot 16 = 96 < 128$).
+
+\textbf{3) Perda Perceptual Calibrada (\texttt{loss\_lpips}):} Utilizamos a rede LPIPS~\cite{zhang2018unreasonable} com extrator AlexNet congelado em modo de avaliação. Para manter entradas em $[-1, 1]$ sem anular gradientes fora de $[0, 1]$, usamos $\hat{Y}_{\text{st}} = \hat{Y} + \mathrm{sg}(\tilde{Y} - \hat{Y})$, onde $\mathrm{sg}(\cdot)$ indica parada de gradiente:
+\begin{equation}
+\begin{aligned}
+    \mathcal{L}_{\text{LPIPS}} = \sum_{l} \frac{1}{H_l W_l} \sum_{h,w} \Big\| w_l \odot \big(&\hat{\phi}_l(2\hat{Y}_{\text{st}}-1)_{hw} \\
+    &- \hat{\phi}_l(2Y-1)_{hw}\big) \Big\|_2^2.
+\end{aligned}
+\label{eq:loss_lpips}
+\end{equation}
+
+\textbf{4) Formulação Geral e Híbrida (\texttt{loss\_hybrid}):} A função objetivo unificada é expressa por:
+\begin{equation}
+\begin{aligned}
+    \mathcal{L}_{\text{total}} &= \mathcal{L}_{\text{base}} + \lambda_{\text{edge}}\mathcal{L}_{\text{Sobel}} \\
+    &\quad + \lambda_{\text{ssim}}\mathcal{L}_{\text{MS-SSIM}} + \lambda_{\text{lpips}}\mathcal{L}_{\text{LPIPS}}.
+\end{aligned}
+\label{eq:loss_unified}
+\end{equation}
+No \texttt{baseline}, os três pesos auxiliares são nulos; nas variantes individuais, apenas o peso correspondente recebe $\lambda$; em \texttt{loss\_hybrid}, adota-se $\lambda_{\text{edge}} = \lambda_{\text{ssim}} = \lambda_{\text{lpips}} = \lambda$.
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\caption{Procedimento de Treinamento e Avaliação Reprodutível}
+\label{tab:procedure}
+\begin{tabular}{p{0.93\columnwidth}}
+\toprule
+\textbf{Algoritmo 1:} Execução com Retomada Automática via CSV \\
+\midrule
+1. Ler \texttt{results/experiments.csv} e pular \texttt{exp\_id} já concluídos. \\
+2. Para cada variante $(v, \lambda)$, fixar \texttt{seed=42} (Python, NumPy, CUDA) e reiniciar o contador de memória da GPU. \\
+3. Instanciar MSLKAD ($G{=}4, B{=}9, C{=}180$), otimizador AdamW ($\eta_0{=}10^{-4}$) e escalonador cossenoidal ($\eta_{\min}{=}10^{-6}$). \\
+4. Treinar por $E{=}20$ épocas (recortes $128\times 128$, micro-lote 2 com acumulação de 4 passos, \texttt{eff\_bs=8}), salvando \texttt{best.pt} por PSNR(Y). \\
+5. Avaliar \texttt{best.pt} em $\mathcal{D}_{\text{test}}$ (PSNR(Y), SSIM(Y) e LPIPS) e medir latência CUDA (\texttt{Event} + \texttt{synchronize}) após \textit{warm-up}. \\
+6. Gravar métricas imediatamente no CSV com \texttt{flush}/\texttt{fsync}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Positioned here in source so LaTeX schedules Table* at top of Page 3
+\IfFileExists{results/tables/ablation_results.tex}{
+    \input{results/tables/ablation_results.tex}
+}{}
+
+\subsection{Implementação e Controle Experimental}
+A Tabela~\ref{tab:procedure} resume o pipeline implementado nos módulos \texttt{mslkad\_adapter.py}, \texttt{losses.py}, \texttt{metrics.py} e \texttt{train\_eval.py}, sem alterar os arquivos originais do repositório MSLKAD. Como o treino original utilizou \texttt{batch\_size=8} dividido em 4 GPUs (2 imagens/GPU), empregamos micro-lotes de 2 amostras com acumulação de gradiente de 4 passos em uma única RTX 3090 (24 GB), reproduzindo o lote efetivo de 8 amostras com consumo de $\approx 11{,}9\text{ GB}$ de VRAM. O \textit{forward} utiliza precisão mista (\texttt{AMP}), mas o cálculo de $\mathcal{L}_{\text{total}}$ é mantido em \texttt{FP32} para evitar perda de precisão em $\varepsilon^2 = 10^{-6}$ na perda de Charbonnier.
+
+\section{Resultados Experimentais e Discussão}
+
+% Positioned here so Figure* lands cleanly at the top of Page 4 (above Conclusions/Refs)
+\IfFileExists{results/figures/qualitative_comparison.pdf}{
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth,height=4.5cm,keepaspectratio]{results/figures/qualitative_comparison.pdf}
+    \caption{Comparação visual em uma amostra de teste do \texttt{Rain100H} (linha superior: imagem completa; linha inferior: recorte ampliado com PSNR(Y) e SSIM(Y)) entre entrada degradada, baseline MSLKAD, \texttt{loss\_edge} ($\lambda{=}0{,}05$), \texttt{loss\_lpips} ($\lambda{=}0{,}10$) e referência limpa.}
+    \label{fig:qualitative}
+\end{figure*}
+}{}
+
+\subsection{Configuração e Métricas}
+Treinamos 18 modelos (9 configurações em \texttt{Rain100H} e 9 em \texttt{Rain100L}) em uma NVIDIA RTX 3090, usando um subconjunto fixo de 640 pares de treino do \texttt{Rain13K} por 20 épocas ($1.600$ atualizações AdamW, $\approx 65{,}4\text{ min}$ por experimento) e avaliando nas 100 imagens completas de teste de cada conjunto. Conforme o protocolo oficial do MSLKAD~\cite{zeng2026mslkad}, PSNR(Y) e SSIM(Y) são medidos no canal de luminância ITU-R BT.601 sem recorte de bordas e sem quantização prévia, complementados por LPIPS (AlexNet). A rede possui $9{,}30\text{ M}$ parâmetros e $601{,}74\text{ GMACs}$ em $256\times 256$.
+
+\IfFileExists{results/figures/column_ablation_summary.pdf}{
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{results/figures/column_ablation_summary.pdf}
+    \caption{Variação de PSNR(Y) e LPIPS para $\lambda \in \{0{,}05;\, 0{,}10\}$ em \texttt{Rain100H} (superior) e \texttt{Rain100L} (inferior) em relação ao baseline (linha tracejada).}
+    \label{fig:lambda_sensitivity}
+\end{figure}
+}{}
+
+\subsection{Análise dos Resultados}
+A Tabela~\ref{tab:ablation_results} e as Figuras~\ref{fig:qualitative} e~\ref{fig:lambda_sensitivity} apresentam os resultados obtidos nos dois conjuntos avaliados.
+
+\textbf{Comportamento em Chuva Densa (\texttt{Rain100H}):} A variante \texttt{loss\_lpips} superou o baseline ($18{,}70\text{ dB}$) nos dois pesos testados, alcançando $18{,}76\text{ dB}$ ($\lambda{=}0{,}05$) e $19{,}04\text{ dB}$ ($\lambda{=}0{,}10$, ganho de $+0{,}34\text{ dB}$). Sob oclusão intensa e número limitado de épocas, as características normalizadas da AlexNet auxiliaram a suprimir padrões repetitivos de estrias com custo adicional de apenas $10\text{ MB}$ de VRAM no treino. Já \texttt{loss\_edge} obteve em $\lambda{=}0{,}05$ o maior SSIM(Y) ($0{,}6084$) e o menor LPIPS ($0{,}4660$), mantendo o mesmo PSNR do baseline ($18{,}70\text{ dB}$); porém, aumentar $\lambda$ para $0{,}10$ reduziu o PSNR para $18{,}53\text{ dB}$. Como as próprias estrias densas possuem gradientes espaciais fortes, penalizar fortemente $\nabla_x, \nabla_y$ dificulta a suavização inicial desses artefatos. De modo semelhante, \texttt{loss\_ssim} e \texttt{loss\_hybrid} apresentaram queda em \texttt{Rain100H} ($18{,}40\text{ dB}$ e $18{,}27\text{ dB}$ na híbrida): somar múltiplos termos auxiliares a uma base que já contém $0{,}7\,\mathcal{L}_{\text{VGG}} + 0{,}15\,\mathcal{L}_{\text{Lap}}$ reduz o peso relativo do erro $\ell_1$ necessário para reconstruir regiões fortemente ocluídas.
+
+\textbf{Comportamento em Chuva Leve (\texttt{Rain100L}):} Quando as estrias são esparsas e o fundo permanece visível na maior parte da cena, a tendência se inverte em favor da regularização combinada. Praticamente todas as variantes superaram o baseline ($27{,}10\text{ dB}$ / SSIM $0{,}8501$ / LPIPS $0{,}2402$): \texttt{loss\_ssim} atingiu $27{,}28\text{ dB}$ ($\lambda{=}0{,}05$), \texttt{loss\_lpips} ($\lambda{=}0{,}10$) obteve o segundo melhor SSIM ($0{,}8572$) e LPIPS ($0{,}2331$), e \texttt{loss\_hybrid} ($\lambda{=}0{,}10$) alcançou os melhores resultados simultâneos nas três métricas ($27{,}32\text{ dB}$, SSIM $0{,}8586$ e LPIPS $0{,}2284$). Sem o conflito severo entre bordas da chuva e bordas da cena observado no \texttt{Rain100H}, os termos de Sobel, MS-SSIM e LPIPS atuaram de forma complementar no refinamento de texturas.
+
+\textbf{Custo Computacional:} O tempo de treinamento permaneceu entre $65{,}1$ e $65{,}7\text{ min}$ por variante, com pico de VRAM entre $11.906$ e $11.916\text{ MB}$. Na avaliação em $256\times 256$, a latência sincronizada permaneceu constante entre $291{,}3$ e $293{,}1\text{ ms}$ ($\approx 3{,}42\text{ FPS}$) em todos os 18 modelos, confirmando ausência de sobrecarga na inferência.
+
+\section{Conclusões}
+Este trabalho investigou variações na função de perda da arquitetura MSLKAD (IEEE ICIP 2026) para remoção de chuva em imagem única, mantendo o custo de inferência inalterado. Os experimentos em \texttt{Rain100H} e \texttt{Rain100L} demonstraram que a escolha adequada da perda depende do nível de degradação: sob chuva densa, o acúmulo de termos em \texttt{loss\_hybrid} dilui a reconstrução $\ell_1$, sendo mais eficaz aplicar isoladamente \texttt{loss\_lpips} ($\lambda{=}0{,}10$, $+0{,}34\text{ dB}$ em PSNR) ou \texttt{loss\_edge} moderada ($\lambda{=}0{,}05$, melhor SSIM e LPIPS). Sob chuva leve, a combinação híbrida ($\lambda{=}0{,}10$) produziu os melhores índices de PSNR, SSIM e LPIPS. Trabalhos futuros incluem o escalonamento gradual de $\lambda$ ao longo das épocas e testes em conjuntos de chuva real (\texttt{SPA-Data}).
+
+\begin{thebibliography}{10}
+
+\bibitem{zeng2026mslkad}
+C.~Zeng, D.~Xu, Y.~Zhu, J.~Pan, K.~He, and H.~Shi, ``Multi-scale large kernel attention for single-image deraining,'' in \emph{Proc. IEEE Int. Conf. Image Process. (ICIP)}, 2026, pp. 1--6.
+
+\bibitem{yang2017deep}
+W.~Yang, R.~T. Tan, J.~Feng, J.~Liu, Z.~Guo, and S.~Yan, ``Deep joint rain detection and removal from a single image,'' in \emph{Proc. IEEE CVPR}, 2017, pp. 1357--1366.
+
+\bibitem{fu2017removing}
+X.~Fu, J.~Huang, D.~Zeng, Y.~Huang, X.~Ding, and J.~Paisley, ``Removing rain from single images via a deep detail network,'' in \emph{Proc. IEEE CVPR}, 2017, pp. 3855--3863.
+
+\bibitem{li2018recurrent}
+X.~Li, J.~Wu, Z.~Lin, H.~Liu, and H.~Zha, ``Recurrent squeeze-and-excitation context aggregation net for single image deraining,'' in \emph{Proc. ECCV}, 2018, pp. 254--269.
+
+\bibitem{zamir2021multi}
+S.~W. Zamir \emph{et al.}, ``Multi-stage progressive image restoration,'' in \emph{Proc. IEEE/CVF CVPR}, 2021, pp. 14821--14831.
+
+\bibitem{zamir2022restormer}
+S.~W. Zamir, A.~Arora, S.~Khan, M.~Hayat, F.~S. Khan, and M.-H. Yang, ``Restormer: Efficient transformer for high-resolution image restoration,'' in \emph{Proc. IEEE/CVF CVPR}, 2022, pp. 5728--5739.
+
+\bibitem{chen2023drsformer}
+X.~Chen, H.~Li, M.~Li, and J.~Pan, ``Learning a sparse transformer network for effective image deraining,'' in \emph{Proc. IEEE/CVF CVPR}, 2023, pp. 5896--5905.
+
+\bibitem{guo2023visual}
+M.-H. Guo, C.-Z. Lu, Z.-N. Liu, M.-M. Cheng, and S.-M. Hu, ``Visual attention network,'' \emph{Comput. Vis. Media}, vol.~9, no.~4, pp. 733--752, 2023.
+
+\bibitem{wang2003multiscale}
+Z.~Wang, E.~P. Simoncelli, and A.~C. Bovik, ``Multiscale structural similarity for image quality assessment,'' in \emph{Proc. Asilomar Conf. Signals, Syst. Comput.}, 2003, pp. 1398--1402.
+
+\bibitem{zhao2017loss}
+H.~Zhao, O.~Gallo, I.~Frosio, and J.~Kautz, ``Loss functions for image restoration with neural networks,'' \emph{IEEE Trans. Comput. Imaging}, vol.~3, no.~1, pp. 47--57, 2017.
+
+\bibitem{zhang2018unreasonable}
+R.~Zhang, P.~Isola, A.~A. Efros, E.~Shechtman, and O.~Wang, ``The unreasonable effectiveness of deep features as a perceptual metric,'' in \emph{Proc. IEEE/CVF CVPR}, 2018, pp. 586--595.
+
+\bibitem{blau2018perception}
+Y.~Blau and T.~Michaeli, ``The perception-distortion tradeoff,'' in \emph{Proc. IEEE/CVF CVPR}, 2018, pp. 6228--6237.
+
+\end{thebibliography}
+
+\end{document}
