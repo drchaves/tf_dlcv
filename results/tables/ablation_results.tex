@@ -4,23 +4,23 @@
 \footnotesize
 \setlength{\tabcolsep}{4.8pt}
 \renewcommand{\arraystretch}{0.96}
-\caption{Resultados quantitativos em \texttt{Rain100H} e \texttt{Rain100L} (100 imagens cada) na RTX 3090. \textbf{Negrito}: 1º lugar; \underline{sublinhado}: 2º lugar.}
+\caption{Resultados quantitativos em Rain100H e Rain100L (100 imagens cada), com o modelo da última época (20). Latência: média (percentil 95), na RTX 3090. VRAM: pico de memória durante o treino. \textbf{Negrito}: 1º lugar; \underline{sublinhado}: 2º lugar.}
 \label{tab:ablation_results}
 \begin{tabular}{lc ccc ccc cc}
 \toprule
  & & \multicolumn{3}{c}{\textbf{Rain100H (Chuva Densa)}} & \multicolumn{3}{c}{\textbf{Rain100L (Chuva Leve)}} & \multicolumn{2}{c}{\textbf{Eficiência (GPU)}} \\
 Variante & $\lambda$ & PSNR(Y)$\uparrow$ & SSIM(Y)$\uparrow$ & LPIPS$\downarrow$ & PSNR(Y)$\uparrow$ & SSIM(Y)$\uparrow$ & LPIPS$\downarrow$ & Latência [ms] & VRAM [MB] \\
 \midrule
-\texttt{icip2026\_baseline} & -- & 18.70 & \underline{0.6075} & \underline{0.4666} & 27.10 & 0.8501 & 0.2402 & 291.8 (292.6) & 11906 \\
+MSLKAD original & -- & 18,70 & \underline{0,6075} & \underline{0,4666} & 25,91 & 0,8645 & 0,2288 & 291,8 (292,6) & 11906 \\
 \midrule
-\texttt{loss\_edge\_l0p05} & 0.05 & 18.70 & \textbf{0.6084} & \textbf{0.4660} & 27.15 & 0.8511 & 0.2406 & 291.7 (292.6) & 11906 \\
-\texttt{loss\_edge\_l0p1} & 0.1 & 18.53 & 0.5994 & 0.4741 & 27.16 & 0.8511 & 0.2403 & 291.6 (292.9) & 11906 \\
-\texttt{loss\_ssim\_l0p05} & 0.05 & 18.53 & 0.6040 & 0.4703 & \underline{27.28} & 0.8528 & 0.2381 & 292.2 (293.7) & 11906 \\
-\texttt{loss\_ssim\_l0p1} & 0.1 & 18.37 & 0.5929 & 0.4826 & 27.24 & 0.8541 & 0.2369 & 291.3 (292.4) & 11906 \\
-\texttt{loss\_lpips\_l0p05} & 0.05 & \underline{18.76} & 0.6049 & 0.4696 & 26.99 & 0.8542 & 0.2341 & 292.1 (293.7) & 11916 \\
-\texttt{loss\_lpips\_l0p1} & 0.1 & \textbf{19.04} & 0.6044 & 0.4709 & 27.16 & \underline{0.8572} & \underline{0.2331} & 293.1 (294.6) & 11916 \\
-\texttt{loss\_hybrid\_l0p05} & 0.05 & 18.40 & 0.6005 & 0.4726 & 27.05 & 0.8537 & 0.2354 & 292.1 (294.6) & 11916 \\
-\texttt{loss\_hybrid\_l0p1} & 0.1 & 18.27 & 0.5830 & 0.4927 & \textbf{27.32} & \textbf{0.8586} & \textbf{0.2284} & 292.5 (293.7) & 11916 \\
+Sobel & 0,05 & 18,70 & \textbf{0,6084} & \textbf{0,4660} & 25,89 & 0,8643 & 0,2297 & 291,7 (292,6) & 11906 \\
+Sobel & 0,10 & 18,53 & 0,5994 & 0,4741 & 25,90 & 0,8638 & 0,2287 & 291,6 (292,9) & 11906 \\
+MS-SSIM & 0,05 & 18,53 & 0,6040 & 0,4703 & 25,97 & \textbf{0,8647} & 0,2255 & 292,2 (293,7) & 11906 \\
+MS-SSIM & 0,10 & 18,37 & 0,5929 & 0,4826 & \underline{26,03} & 0,8643 & 0,2237 & 291,3 (292,4) & 11906 \\
+LPIPS & 0,05 & \underline{18,76} & 0,6049 & 0,4696 & 25,92 & 0,8642 & 0,2277 & 292,1 (293,7) & 11916 \\
+LPIPS & 0,10 & \textbf{19,04} & 0,6044 & 0,4709 & 25,89 & 0,8634 & 0,2281 & 293,1 (294,6) & 11916 \\
+Híbrida & 0,05 & 18,40 & 0,6005 & 0,4726 & 25,98 & 0,8643 & \underline{0,2234} & 292,1 (294,6) & 11916 \\
+Híbrida & 0,10 & 18,27 & 0,5830 & 0,4927 & \textbf{26,06} & \underline{0,8646} & \textbf{0,2212} & 292,5 (293,7) & 11916 \\
 \bottomrule
 \end{tabular}
 \end{table*}

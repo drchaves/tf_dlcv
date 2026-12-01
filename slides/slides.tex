@@ -1,0 +1,205 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{default}
+\usefonttheme{serif}
+\setbeamertemplate{navigation symbols}{}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\graphicspath{{figures/}}
+
+\title{Avaliação de Funções de Perda Estruturais, Direcionais e Perceptuais na Remoção de Chuva em Imagem Única com a Rede MSLKAD}
+\author{Diego Ribeiro Chaves \and Eduardo de Medeiros da Silveira}
+\institute{Departamento de Computação Aplicada\\Universidade Federal de Santa Maria (UFSM)\\[0.6em]Deep Learning para Computação Visual}
+\date{1 de Dezembro}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% Método base e perdas
+% ---------------------------------------------------------------------------
+
+\begin{frame}{Método base: MSLKAD}
+  \begin{columns}[c]
+    \begin{column}{0.44\textwidth}
+      \small
+      \begin{itemize}
+        \item MSLKAD (Zeng \textit{et al.}, ICIP 2026): rede para remover chuva de uma única imagem.
+        \item Troca a autoatenção dos \textit{Transformers} pela atenção de kernel grande (\textit{Large Kernel Attention}, LKA), que amplia o campo receptivo com custo menor.
+        \item Combina LKAs em três escalas: as pequenas capturam estrias finas, e as grandes, dependências de longo alcance.
+        \item Neste trabalho, a arquitetura \textbf{não muda}. Só a perda de treino muda.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{mslkad_arquitetura.png}\par\vspace{0.3em}
+      {\tiny Fonte: Zeng \textit{et al.}, IEEE ICIP 2026, Fig.~1.\par}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Perda do MSLKAD}
+  \[
+    \mathcal{L}_{\text{base}} = \mathcal{L}_{\text{L1}} + 0{,}7\,\mathcal{L}_{\text{PL}} + 0{,}15\,\mathcal{L}_{\text{EDGE}}
+  \]
+  \begin{itemize}
+    \item $\mathcal{L}_{\text{L1}}$ (pixel): diferença média, pixel a pixel, entre a imagem restaurada e a limpa.
+    \item $\mathcal{L}_{\text{PL}}$ (perceptual): diferença entre as características da VGG19 das duas imagens.
+    \item $\mathcal{L}_{\text{EDGE}}$ (borda): diferença entre os detalhes finos, extraídos pelo Laplaciano.
+    \item O código oficial difere do artigo em dois termos: MSE no lugar da L1 na VGG19, e Laplaciano no lugar do gradiente.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Perda proposta}
+  \[
+    \mathcal{L}_{\text{total}} = \mathcal{L}_{\text{base}} + \lambda_{\text{Sobel}}\mathcal{L}_{\text{Sobel}} + \lambda_{\text{MS-SSIM}}\mathcal{L}_{\text{MS-SSIM}} + \lambda_{\text{LPIPS}}\mathcal{L}_{\text{LPIPS}}
+  \]
+  \begin{itemize}
+    \item \textbf{Sobel:} orientação das estrias. O Laplaciano não distingue direção.
+    \item \textbf{MS-SSIM:} estrutura em várias escalas. A perda base não tem esse termo.
+    \item \textbf{LPIPS:} semelhança perceptual com pesos aprendidos de julgamentos humanos. Na VGG19, todos os canais pesam igual.
+    \item Configurações: MSLKAD original, Sobel, MS-SSIM, LPIPS e Híbrida (os três juntos), com $\lambda = 0{,}05$ e $0{,}10$. São 9 configurações $\times$ 2 conjuntos (Rain100H e Rain100L) $=$ 18 modelos.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% Slides didáticos (figuras geradas por slides/make_figures.py, imagem 11.png do teste do Rain100H)
+% Ordem: imagem de exemplo -> termos de perda -> métricas de avaliação
+% ---------------------------------------------------------------------------
+
+\begin{frame}{Imagem limpa e imagem com chuva}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \centering
+      \includegraphics[width=3.00in]{A_imagens.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}
+        \item Uma imagem de teste do Rain100H.
+        \item Cada termo de perda e cada métrica comparam duas imagens: a restaurada e a limpa.
+        \item Nos próximos slides, comparamos a imagem com chuva com a limpa. Assim vemos o que cada termo de perda e cada métrica ``enxergam''.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% --- Termos de perda ---
+
+\begin{frame}{Perda original: L1}
+  \centering
+  \includegraphics[width=5.20in]{F0_l1.png}
+  \begin{itemize}
+    \item O termo de pixel do MSLKAD ($\mathcal{L}_{\text{L1}}$) é a diferença absoluta média entre as imagens, nos canais RGB: 0,223 nesta imagem.
+    \item Todo pixel pesa igual, e o erro conta de forma proporcional: um erro duas vezes maior pesa duas vezes mais.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Perda original: Laplaciano}
+  \centering
+  \includegraphics[width=5.20in]{F_laplaciano.png}
+  \begin{itemize}
+    \item O termo de borda do MSLKAD compara o 1º nível da pirâmide Laplaciana: a imagem menos a sua versão suavizada. Esse nível guarda os detalhes finos.
+    \item O Laplaciano responde igual a bordas em qualquer direção. Estrias e bordas da cena aparecem misturadas.
+    \item O artigo do MSLKAD escreve esse termo como um gradiente ($\nabla$). O código oficial usa o Laplaciano.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Perda original: VGG19}
+  \centering
+  \includegraphics[width=5.20in]{G_vgg19.png}
+  \begin{itemize}
+    \item O termo perceptual do MSLKAD compara características de cinco camadas rasas da VGG19 com o MSE. A figura mostra a mais profunda delas.
+    \item Com chuva, as estrias dominam as características, e a figura da pessoa quase desaparece.
+    \item Aqui todos os canais pesam igual. No LPIPS, os pesos vêm de julgamentos humanos.
+    \item O artigo escreve esse termo com a norma L1. O código oficial usa o MSE.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Perda proposta: Sobel}
+  \begin{columns}[c]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \includegraphics[width=3.05in]{H_sobel.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}
+        \item O termo de Sobel compara as derivadas horizontal ($\nabla_x$) e vertical ($\nabla_y$) separadamente.
+        \item As estrias são quase verticais. Elas aparecem forte em $\nabla_x$ e quase somem em $\nabla_y$.
+        \item Diferença média: 0,139 em $x$ contra 0,017 em $y$, cerca de 8 vezes maior.
+        \item O Laplaciano mistura as direções. O Sobel separa a orientação das estrias.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Perda proposta: MS-SSIM}
+  \centering
+  \includegraphics[width=5.40in]{I_msssim.png}
+  \begin{itemize}
+    \item O MS-SSIM compara as imagens em 5 escalas. A cada escala, a imagem é reduzida à metade.
+    \item Nas escalas finas, as estrias dominam. Nas escalas grossas, elas somem, e a estrutura da cena volta a coincidir.
+    \item Semelhança de contraste e estrutura: 0,27 na escala 1 e 0,77 na escala 4.
+    \item O MS-SSIM junta as escalas num só número, 0,518 nesta imagem. A perda usa $1 - \text{MS-SSIM}$.
+  \end{itemize}
+\end{frame}
+
+% --- Métricas de avaliação ---
+
+\begin{frame}{Métrica: PSNR}
+  \centering
+  \includegraphics[width=5.20in]{B_psnr.png}
+  \begin{itemize}
+    \item O PSNR resume o erro ao quadrado de cada pixel numa média. Quanto \textbf{maior}, mais parecidas são as imagens.
+    \item Todo pixel pesa igual: o PSNR não distingue um erro numa borda de um erro num fundo liso.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Métrica: SSIM}
+  \centering
+  \includegraphics[width=5.20in]{C_ssim.png}
+  \begin{itemize}
+    \item O SSIM compara luminância, contraste e estrutura em vizinhanças de $11\times 11$ pixels. Vale 1 para imagens iguais. Quanto \textbf{maior}, mais parecidas.
+    \item Nas bordas fortes da cena (lenço, rosto), a estrutura sobrevive à chuva. Nas regiões lisas, as estrias viram a estrutura dominante, e o SSIM cai.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Métrica: LPIPS}
+  \centering
+  \includegraphics[width=5.20in]{D_lpips.png}
+  \begin{itemize}
+    \item O LPIPS compara as características que uma rede treinada (AlexNet) extrai das duas imagens. Os pesos foram ajustados para concordar com julgamentos humanos. Quanto \textbf{menor}, mais parecidas.
+    \item O mapa é borrado porque o LPIPS compara regiões, não pixels. O rosto e o lenço mudam menos que o fundo.
+    \item Este mesmo LPIPS também é um dos termos de perda que testamos.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Mesmo PSNR, métricas diferentes}
+  \centering
+  \includegraphics[width=5.40in]{E_mesmo_psnr.png}
+  \begin{itemize}
+    \item As três distorções têm o mesmo PSNR (25,00~dB), mas parecem muito diferentes.
+    \item Para o SSIM (0,983) e o LPIPS (0,011), o brilho deslocado quase não muda a imagem. O desfoque e o ruído pioram muito as duas métricas.
+    \item PSNR, SSIM e LPIPS podem discordar. Por isso medimos as três.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% Resultados (tabela gerada por slides/make_table.py)
+% ---------------------------------------------------------------------------
+
+\begin{frame}{Resultados}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \input{tabela_resultados.tex}\\[0.8em]
+  {\scriptsize Modelo da última época (20). \textbf{Negrito}: 1º lugar; \underline{sublinhado}: 2º lugar.\par}
+\end{frame}
+
+\end{document}

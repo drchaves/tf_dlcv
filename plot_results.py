@@ -83,6 +83,28 @@ def load_completed_dataframe(csv_path: Path) -> pd.DataFrame:
     return df
 
 
+def apply_metric_override(df: pd.DataFrame, tsv_path: Path) -> pd.DataFrame:
+    """Replace PSNR/SSIM/LPIPS with a re-evaluation TSV from `scripts/eval_checkpoints.py`.
+
+    Only rows whose checkpoint name ends in `_last.pt` are used (last training epoch);
+    they are matched to `exp_id` by stripping that suffix. Latency, VRAM and the other
+    columns keep the values recorded in the original experiments CSV.
+    """
+    df = df.copy()
+    replaced = 0
+    for line in tsv_path.read_text(encoding="utf-8").splitlines():
+        parts = line.strip().split("\t")
+        if len(parts) != 5 or not parts[0].endswith("_last.pt"):
+            continue
+        exp_id = parts[0][: -len("_last.pt")]
+        mask = df["exp_id"] == exp_id
+        if mask.any():
+            df.loc[mask, ["psnr_db", "ssim", "lpips"]] = [float(parts[2]), float(parts[3]), float(parts[4])]
+            replaced += int(mask.sum())
+    logging.info("Applied %d metric override(s) from '%s'.", replaced, tsv_path)
+    return df
+
+
 def _configure_ieee_style() -> None:
     sns.set_theme(style="whitegrid", context="paper")
     plt.rcParams.update(
@@ -371,6 +393,25 @@ def generate_qualitative_comparison_figure(
     return True
 
 
+def _decimal_comma(text: str) -> str:
+    """Use the Brazilian Portuguese decimal separator, matching the paper text."""
+    return text.replace(".", ",")
+
+
+TABLE_VARIANT_NAMES: Dict[str, str] = {
+    "baseline": "MSLKAD original",
+    "loss_edge": "Sobel",
+    "loss_ssim": "MS-SSIM",
+    "loss_lpips": "LPIPS",
+    "loss_hybrid": "Híbrida",
+}
+
+
+def _table_variant_name(loss_type: str) -> str:
+    """Reader-facing variant name used in the paper text (no code identifiers)."""
+    return TABLE_VARIANT_NAMES.get(str(loss_type), str(loss_type).replace("_", r"\_"))
+
+
 def _format_ranked_column(values: pd.Series, higher_better: bool, fmt: str) -> list[str]:
     valid = values.dropna()
     if valid.empty:
@@ -385,7 +426,7 @@ def _format_ranked_column(values: pd.Series, higher_better: bool, fmt: str) -> l
         if pd.isna(val):
             formatted.append("--")
             continue
-        s = format(float(val), fmt)
+        s = _decimal_comma(format(float(val), fmt))
         if np.isclose(val, best_val):
             formatted.append(rf"\textbf{{{s}}}")
         elif second_val is not None and np.isclose(val, second_val):
@@ -395,64 +436,92 @@ def _format_ranked_column(values: pd.Series, higher_better: bool, fmt: str) -> l
     return formatted
 
 
-def plot_column_summary(df: pd.DataFrame, fig_dir: Path) -> None:
-    """Compact 2x2 figure sized natively for a single IEEE column (3.45 in wide)."""
+# Fonte do artigo: o IEEEtran (pdflatex) usa Times. A STIX vem com o matplotlib,
+# foi desenhada para combinar com a Times (inclusive na matemática) e embute no PDF.
+PAPER_FIG_RC = {
+    "font.family": "serif",
+    "font.serif": ["STIXGeneral"],
+    "mathtext.fontset": "stix",
+    "pdf.fonttype": 42,
+    "font.size": 7.5,
+    "axes.titlesize": 8,
+    "axes.labelsize": 7.5,
+    "xtick.labelsize": 7,
+    "ytick.labelsize": 7,
+    "legend.fontsize": 7,
+    "axes.linewidth": 0.6,
+    "xtick.major.width": 0.6,
+    "ytick.major.width": 0.6,
+}
+
+
+def _comma_formatter(decimals: int):
+    from matplotlib.ticker import FuncFormatter
+
+    return FuncFormatter(lambda v, _pos: f"{v:.{decimals}f}".replace(".", ","))
+
+
+def plot_column_summary(df: pd.DataFrame, fig_dir: Path, figsize: Tuple[float, float] = (3.45, 2.9)) -> None:
+    """Figura 2x2 do artigo, no tamanho exato de uma coluna IEEE (incluir com width=\\columnwidth).
+
+    Usa a fonte do artigo (estilo Times), vírgula decimal e os nomes de variante do texto.
+    """
     datasets = list(dict.fromkeys(df["dataset"].astype(str)))
     target_ds = datasets[:2] if len(datasets) >= 2 else datasets
     n_rows = len(target_ds)
-
-    fig, axes = plt.subplots(n_rows, 2, figsize=(3.55, 2.05 * n_rows), squeeze=False)
     short_labels = {
         "loss_edge": "Sobel",
         "loss_ssim": "MS-SSIM",
         "loss_lpips": "LPIPS",
         "loss_hybrid": "Híbrida",
     }
+    metrics = [("psnr_db", "PSNR(Y) (dB)", 2), ("lpips", "LPIPS", 3)]
+    order = ["loss_edge", "loss_ssim", "loss_lpips", "loss_hybrid"]
 
-    for r_idx, ds_name in enumerate(target_ds):
-        sub = df[df["dataset"].astype(str) == ds_name]
-        base_rows = sub[sub["loss_type"] == "baseline"]
-        ab_df = sub[sub["loss_type"] != "baseline"].sort_values("lambda_weight")
+    with plt.rc_context(PAPER_FIG_RC):
+        fig, axes = plt.subplots(n_rows, 2, figsize=figsize, squeeze=False, layout="constrained")
+        for r_idx, ds_name in enumerate(target_ds):
+            sub = df[df["dataset"].astype(str) == ds_name]
+            base_rows = sub[sub["loss_type"] == "baseline"]
+            ab_df = sub[sub["loss_type"] != "baseline"].sort_values("lambda_weight")
 
-        for c_idx, (col, ylabel) in enumerate([("psnr_db", "PSNR(Y) [dB]"), ("lpips", "LPIPS")]):
-            ax = axes[r_idx, c_idx]
-            if not base_rows.empty:
-                bval = float(base_rows[col].mean())
-                ax.axhline(bval, color=LOSS_PALETTE["baseline"], linestyle="--", linewidth=1.2, label="Base")
+            for c_idx, (col, ylabel, decimals) in enumerate(metrics):
+                ax = axes[r_idx, c_idx]
+                if not base_rows.empty:
+                    bval = float(base_rows[col].mean())
+                    ax.axhline(bval, color=LOSS_PALETTE["baseline"], linestyle="--", linewidth=1.0,
+                               label="MSLKAD original")
+                for lt in [o for o in order if o in set(ab_df["loss_type"])]:
+                    grp = ab_df[ab_df["loss_type"] == lt]
+                    ax.plot(
+                        grp["lambda_weight"],
+                        grp[col],
+                        marker="o",
+                        linewidth=1.1,
+                        markersize=3.2,
+                        color=LOSS_PALETTE.get(str(lt)),
+                        label=short_labels.get(str(lt), str(lt)),
+                    )
+                ax.set_xticks([0.05, 0.10])
+                ax.xaxis.set_major_formatter(_comma_formatter(2))
+                ax.yaxis.set_major_formatter(_comma_formatter(decimals))
+                ax.set_xlim(0.038, 0.112)
+                ax.set_title(f"{ds_name}: {ylabel}", pad=2)
+                if r_idx == n_rows - 1:
+                    ax.set_xlabel(r"Peso $\lambda$", labelpad=1)
+                ax.tick_params(axis="both", length=2, pad=1.5)
+                ax.grid(True, linestyle=":", linewidth=0.5, alpha=0.7)
 
-            for lt, grp in ab_df.groupby("loss_type", sort=False):
-                ax.plot(
-                    grp["lambda_weight"],
-                    grp[col],
-                    marker="o",
-                    linewidth=1.4,
-                    markersize=4.5,
-                    color=LOSS_PALETTE.get(str(lt)),
-                    label=short_labels.get(str(lt), str(lt)),
-                )
-            ax.set_xticks([0.05, 0.10])
-            ax.set_xlim(0.038, 0.112)
-            ax.set_title(f"{ds_name} — {ylabel}", fontsize=8.2, fontweight="bold", pad=3)
-            if r_idx == n_rows - 1:
-                ax.set_xlabel(r"Peso $\lambda$", fontsize=8)
-            ax.tick_params(axis="both", labelsize=7.5)
-            ax.grid(True, linestyle=":", alpha=0.65)
-
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    if handles:
-        fig.legend(
-            handles,
-            labels,
-            loc="upper center",
-            bbox_to_anchor=(0.5, 1.03),
-            ncol=3,
-            fontsize=7.2,
-            frameon=True,
-            handlelength=1.4,
-            columnspacing=0.8,
-        )
-    plt.tight_layout(pad=0.5, rect=[0, 0, 1, 0.94])
-    _save_dual_format(fig, fig_dir, "column_ablation_summary")
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        if handles:
+            fig.legend(handles, labels, loc="outside upper center", ncol=5, frameon=False,
+                       handlelength=1.6, columnspacing=0.9, handletextpad=0.4)
+        fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.04, hspace=0.04)
+        fig_dir.mkdir(parents=True, exist_ok=True)
+        stem = "column_ablation_summary"
+        fig.savefig(fig_dir / f"{stem}.pdf")
+        fig.savefig(fig_dir / f"{stem}.png", dpi=300)
+        plt.close(fig)
 
 
 def export_latex_table(df: pd.DataFrame, table_path: Path) -> None:
@@ -481,8 +550,8 @@ def export_latex_table(df: pd.DataFrame, table_path: Path) -> None:
             r"\footnotesize",
             r"\setlength{\tabcolsep}{4.8pt}",
             r"\renewcommand{\arraystretch}{0.96}",
-            r"\caption{Resultados quantitativos em \texttt{Rain100H} e \texttt{Rain100L} (100 imagens cada) na RTX 3090. "
-            r"\textbf{Negrito}: 1º lugar; \underline{sublinhado}: 2º lugar.}",
+            r"\caption{Resultados quantitativos em Rain100H e Rain100L (100 imagens cada), com o modelo da última época (20). "
+            r"Latência: média (percentil 95), na RTX 3090. VRAM: pico de memória durante o treino. \textbf{Negrito}: 1º lugar; \underline{sublinhado}: 2º lugar.}",
             r"\label{tab:ablation_results}",
             r"\begin{tabular}{lc ccc ccc cc}",
             r"\toprule",
@@ -492,13 +561,13 @@ def export_latex_table(df: pd.DataFrame, table_path: Path) -> None:
         ]
 
         for idx, (_, row_h) in enumerate(df_h.iterrows()):
-            vname = str(row_h["variant_name"]).replace("_", r"\_")
-            lam_str = "--" if row_h["loss_type"] == "baseline" else f"{row_h['lambda_weight']:g}"
-            lat_str = f"{row_h['latency_ms_mean']:.1f} ({row_h['latency_ms_p95']:.1f})"
+            vname = _table_variant_name(row_h["loss_type"])
+            lam_str = "--" if row_h["loss_type"] == "baseline" else _decimal_comma(f"{row_h['lambda_weight']:.2f}")
+            lat_str = _decimal_comma(f"{row_h['latency_ms_mean']:.1f} ({row_h['latency_ms_p95']:.1f})")
             vram_str = f"{row_h['peak_vram_mb']:.0f}"
 
             lines.append(
-                f"\\texttt{{{vname}}} & {lam_str} & {psnr_h[idx]} & {ssim_h[idx]} & {lpips_h[idx]} "
+                f"{vname} & {lam_str} & {psnr_h[idx]} & {ssim_h[idx]} & {lpips_h[idx]} "
                 f"& {psnr_l[idx]} & {ssim_l[idx]} & {lpips_l[idx]} & {lat_str} & {vram_str} \\\\"
             )
             if row_h["loss_type"] == "baseline" and idx < len(df_h) - 1:
@@ -536,11 +605,11 @@ def export_latex_table(df: pd.DataFrame, table_path: Path) -> None:
     for idx, (_, row) in enumerate(sub.iterrows()):
         vname = str(row["variant_name"]).replace("_", r"\_")
         ltype = str(row["loss_type"]).replace("_", r"\_")
-        lam_str = "--" if row["loss_type"] == "baseline" else f"{row['lambda_weight']:g}"
-        lat_str = f"{row['latency_ms_mean']:.1f} ({row['latency_ms_p95']:.1f})"
+        lam_str = "--" if row["loss_type"] == "baseline" else _decimal_comma(f"{row['lambda_weight']:.2f}")
+        lat_str = _decimal_comma(f"{row['latency_ms_mean']:.1f} ({row['latency_ms_p95']:.1f})")
         lines.append(
             f"{vname} & \\texttt{{{ltype}}} & {lam_str} & {psnr_col[idx]} & {ssim_col[idx]} & {lpips_col[idx]} "
-            f"& {lat_str} & {row['fps']:.2f} & {row['peak_vram_mb']:.0f} \\\\"
+            f"& {lat_str} & {_decimal_comma(format(row['fps'], '.2f'))} & {row['peak_vram_mb']:.0f} \\\\"
         )
         if row["loss_type"] == "baseline" and idx < len(sub) - 1:
             lines.append(r"\midrule")
@@ -569,6 +638,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output path for LaTeX booktabs table (default: results/tables/ablation_results.tex).",
     )
     parser.add_argument(
+        "--override-tsv",
+        type=Path,
+        action="append",
+        default=[],
+        help="Re-evaluation TSV (scripts/eval_checkpoints.py) whose *_last.pt rows replace PSNR/SSIM/LPIPS. "
+        "Can be repeated. Example: results/rain100l_epoch20.tsv",
+    )
+    parser.add_argument(
         "--skip-qualitative",
         action="store_true",
         help="Skip rendering the multi-checkpoint qualitative comparison strip.",
@@ -594,6 +671,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     _configure_ieee_style()
     df = load_completed_dataframe(csv_path)
+    for tsv in args.override_tsv:
+        df = apply_metric_override(df, tsv)
 
     plot_lambda_sensitivity(df, args.figures_dir)
     plot_perception_distortion(df, args.figures_dir)

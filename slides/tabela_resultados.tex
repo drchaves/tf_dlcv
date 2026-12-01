@@ -1,0 +1,19 @@
+% Gerado por slides/make_table.py -- não editar à mão
+\begin{tabular}{lc ccc ccc}
+\toprule
+ & & \multicolumn{3}{c}{\textbf{Rain100H (chuva densa)}} & \multicolumn{3}{c}{\textbf{Rain100L (chuva leve)}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Variante & $\lambda$ & PSNR(Y)$\uparrow$ & SSIM(Y)$\uparrow$ & LPIPS$\downarrow$ & PSNR(Y)$\uparrow$ & SSIM(Y)$\uparrow$ & LPIPS$\downarrow$ \\
+\midrule
+MSLKAD original & -- & 18,70 & \underline{0,6075} & \underline{0,4666} & 25,91 & 0,8645 & 0,2288 \\
+\midrule
+Sobel & 0,05 & 18,70 & \textbf{0,6084} & \textbf{0,4660} & 25,89 & 0,8643 & 0,2297 \\
+Sobel & 0,10 & 18,53 & 0,5994 & 0,4741 & 25,90 & 0,8638 & 0,2287 \\
+MS-SSIM & 0,05 & 18,53 & 0,6040 & 0,4703 & 25,97 & \textbf{0,8647} & 0,2255 \\
+MS-SSIM & 0,10 & 18,37 & 0,5929 & 0,4826 & \underline{26,03} & 0,8643 & 0,2237 \\
+LPIPS & 0,05 & \underline{18,76} & 0,6049 & 0,4696 & 25,92 & 0,8642 & 0,2277 \\
+LPIPS & 0,10 & \textbf{19,04} & 0,6044 & 0,4709 & 25,89 & 0,8634 & 0,2281 \\
+Híbrida & 0,05 & 18,40 & 0,6005 & 0,4726 & 25,98 & 0,8643 & \underline{0,2234} \\
+Híbrida & 0,10 & 18,27 & 0,5830 & 0,4927 & \textbf{26,06} & \underline{0,8646} & \textbf{0,2212} \\
+\bottomrule
+\end{tabular}

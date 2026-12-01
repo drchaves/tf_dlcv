@@ -1,0 +1,12 @@
+# pares de teste: 100
+ckpt	epoch	psnr_y	ssim_y	lpips
+rain100l_icip2026_baseline_e20_best.pt	12	27.0999	0.850122	0.2403
+rain100l_icip2026_baseline_e20_last.pt	20	25.9087	0.864451	0.2288
+rain100l_loss_edge_l0p05_e20_last.pt	20	25.8946	0.864342	0.2297
+rain100l_loss_edge_l0p1_e20_last.pt	20	25.9022	0.863751	0.2287
+rain100l_loss_ssim_l0p05_e20_last.pt	20	25.9729	0.864660	0.2255
+rain100l_loss_ssim_l0p1_e20_last.pt	20	26.0323	0.864283	0.2237
+rain100l_loss_lpips_l0p05_e20_last.pt	20	25.9173	0.864236	0.2277
+rain100l_loss_lpips_l0p1_e20_last.pt	20	25.8855	0.863385	0.2281
+rain100l_loss_hybrid_l0p05_e20_last.pt	20	25.9795	0.864350	0.2234
+rain100l_loss_hybrid_l0p1_e20_last.pt	20	26.0595	0.864604	0.2212
